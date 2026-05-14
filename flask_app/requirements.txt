@@ -1,0 +1,9 @@
+torch>=2.0.0
+torchvision>=0.15.0
+Pillow>=9.0.0
+numpy>=1.23.0
+scikit-learn>=1.2.0   # for train_test_split in prepare_dataset
+ 
+# ── Flask App (local) ─────────────────────────────────────────────────────────
+flask>=3.0.0
+flask-cors>=4.0.0

@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Face ↔ Sketch · CycleGAN</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;1,9..40,300&display=swap" rel="stylesheet" />
+  <style>
+    /* ── Base ─────────────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --ink:      #0e0e0e;
+      --ink2:     #3a3a3a;
+      --ink3:     #7a7a7a;
+      --bg:       #f5f2ec;
+      --bg2:      #ece8e0;
+      --bg3:      #e0dbd0;
+      --rule:     rgba(14,14,14,.12);
+      --accent:   #c8401a;
+      --accent2:  #8a2c11;
+      --sketch:   #2b4488;
+      --sketch2:  #1a2d5c;
+      --panel:    #faf8f4;
+      --radius:   16px;
+      --shadow:   0 4px 32px rgba(14,14,14,.08), 0 1px 4px rgba(14,14,14,.04);
+    }
+
+    html { font-size: 16px; }
+    body {
+      font-family: 'DM Sans', sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      min-height: 100vh;
+      line-height: 1.6;
+    }
+
+    /* ── Layout ───────────────────────────────────────────────────── */
+    .wrapper { max-width: 1160px; margin: 0 auto; padding: 0 24px; }
+
+    /* ── Header ───────────────────────────────────────────────────── */
+    header {
+      border-bottom: 1px solid var(--rule);
+      padding: 24px 0 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .logo {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+    }
+    .logo-title {
+      font-family: 'DM Serif Display', serif;
+      font-size: 26px;
+      letter-spacing: -0.5px;
+      color: var(--ink);
+      line-height: 1;
+    }
+    .logo-subtitle {
+      font-size: 13px;
+      color: var(--ink3);
+      font-weight: 300;
+      letter-spacing: 0.4px;
+    }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 5px 12px;
+      border-radius: 99px;
+      border: 1px solid;
+    }
+    .status-pill.ready   { color: #1a6840; border-color: #b7dfca; background: #edf7f2; }
+    .status-pill.demo    { color: #7a4a10; border-color: #f5d8a8; background: #fdf4e3; }
+    .status-dot { width: 7px; height: 7px; border-radius: 50%; }
+    .status-pill.ready .status-dot { background: #2d9c60; }
+    .status-pill.demo  .status-dot { background: #e09a2a; }
+
+    /* ── Hero text ────────────────────────────────────────────────── */
+    .hero {
+      padding: 48px 0 36px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 32px;
+      align-items: center;
+    }
+    @media (max-width: 720px) { .hero { grid-template-columns: 1fr; } }
+    .hero-headline {
+      font-family: 'DM Serif Display', serif;
+      font-size: clamp(32px, 5vw, 52px);
+      line-height: 1.12;
+      letter-spacing: -1px;
+    }
+    .hero-headline em { font-style: italic; color: var(--accent); }
+    .hero-desc {
+      font-size: 15px;
+      color: var(--ink2);
+      line-height: 1.7;
+      max-width: 420px;
+    }
+    .hero-desc + .hero-desc { margin-top: 10px; }
+    .tag {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      color: var(--accent);
+      border: 1px solid var(--accent);
+      padding: 3px 9px;
+      border-radius: 4px;
+      margin-bottom: 14px;
+    }
+
+    /* ── Upload Zone ──────────────────────────────────────────────── */
+    .upload-zone {
+      border: 1.5px dashed var(--bg3);
+      border-radius: var(--radius);
+      background: var(--panel);
+      padding: 40px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color .2s, background .2s;
+      position: relative;
+    }
+    .upload-zone:hover, .upload-zone.dragover {
+      border-color: var(--accent);
+      background: #fdf1ec;
+    }
+    .upload-zone input[type="file"] {
+      position: absolute; inset: 0; opacity: 0; cursor: pointer;
+    }
+    .upload-icon {
+      width: 48px; height: 48px;
+      margin: 0 auto 16px;
+      border-radius: 12px;
+      background: var(--bg2);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .upload-icon svg { width: 22px; height: 22px; stroke: var(--ink2); }
+    .upload-title { font-size: 15px; font-weight: 500; margin-bottom: 4px; }
+    .upload-hint { font-size: 13px; color: var(--ink3); }
+
+    /* ── OR divider + Camera ──────────────────────────────────────── */
+    .input-or {
+      display: flex; align-items: center; gap: 12px; margin: 16px 0;
+      color: var(--ink3); font-size: 13px;
+    }
+    .input-or::before, .input-or::after {
+      content: ''; flex: 1; height: 1px; background: var(--rule);
+    }
+
+    .camera-btn {
+      width: 100%;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      background: var(--panel);
+      border: 1.5px solid var(--rule);
+      border-radius: 10px;
+      padding: 12px;
+      font-family: 'DM Sans', sans-serif;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--ink);
+      cursor: pointer;
+      transition: border-color .2s, background .2s;
+    }
+    .camera-btn:hover {
+      border-color: var(--sketch);
+      background: #eef1f9;
+      color: var(--sketch);
+    }
+    .camera-btn svg { width: 18px; height: 18px; stroke: currentColor; }
+
+    /* Camera panel */
+    #camera-panel { display: none; margin-top: 12px; }
+    #camera-panel.active { display: block; }
+    #video-el {
+      width: 100%; border-radius: 12px; background: #111;
+      display: block;
+    }
+    .camera-controls {
+      display: flex; gap: 8px; margin-top: 10px;
+    }
+
+    /* ── Domain toggle ────────────────────────────────────────────── */
+    .domain-row {
+      display: flex; align-items: center; gap: 10px;
+      margin: 16px 0 8px;
+      flex-wrap: wrap;
+    }
+    .domain-label { font-size: 13px; color: var(--ink2); font-weight: 500; }
+    .domain-pills { display: flex; gap: 6px; }
+    .domain-pill {
+      font-family: 'DM Sans', sans-serif;
+      font-size: 12px; font-weight: 500;
+      padding: 5px 14px;
+      border-radius: 99px;
+      border: 1.5px solid var(--rule);
+      background: transparent;
+      cursor: pointer;
+      color: var(--ink2);
+      transition: all .15s;
+    }
+    .domain-pill:hover { border-color: var(--ink3); color: var(--ink); }
+    .domain-pill.active-face   {
+      border-color: var(--accent); background: var(--accent);
+      color: #fff;
+    }
+    .domain-pill.active-sketch {
+      border-color: var(--sketch); background: var(--sketch);
+      color: #fff;
+    }
+    .domain-pill.active-auto {
+      border-color: var(--ink); background: var(--ink); color: #fff;
+    }
+
+    /* ── Convert button ───────────────────────────────────────────── */
+    .convert-btn {
+      width: 100%; margin-top: 14px;
+      background: var(--ink);
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      padding: 15px;
+      font-family: 'DM Serif Display', serif;
+      font-size: 17px;
+      letter-spacing: 0.2px;
+      cursor: pointer;
+      transition: background .2s, transform .1s;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+    }
+    .convert-btn:hover   { background: var(--ink2); }
+    .convert-btn:active  { transform: scale(.98); }
+    .convert-btn:disabled { opacity: .45; cursor: not-allowed; }
+    .spinner {
+      width: 18px; height: 18px; border: 2px solid rgba(255,255,255,.3);
+      border-top-color: #fff; border-radius: 50%;
+      animation: spin .7s linear infinite; display: none;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Result Panel ─────────────────────────────────────────────── */
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+      margin: 32px 0 48px;
+    }
+    @media (max-width: 760px) { .main-grid { grid-template-columns: 1fr; } }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--rule);
+      border-radius: var(--radius);
+      overflow: hidden;
+      box-shadow: var(--shadow);
+    }
+    .panel-header {
+      padding: 14px 18px 12px;
+      border-bottom: 1px solid var(--rule);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .panel-label {
+      font-size: 11px; font-weight: 500; letter-spacing: 1px;
+      text-transform: uppercase; color: var(--ink3);
+    }
+    .panel-badge {
+      font-size: 11px; font-weight: 500; padding: 3px 9px;
+      border-radius: 99px;
+    }
+    .badge-face   { background: #fde8e1; color: #9b3012; }
+    .badge-sketch { background: #e3e9f7; color: #1e3070; }
+    .badge-result { background: #e8f4e9; color: #1a5c2a; }
+
+    .panel-body {
+      padding: 16px;
+      min-height: 280px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .panel-body img {
+      width: 100%; border-radius: 8px;
+      display: block;
+    }
+    .panel-empty {
+      text-align: center; color: var(--ink3); font-size: 14px;
+      padding: 24px;
+    }
+    .panel-empty svg { width: 36px; height: 36px; stroke: var(--bg3); margin-bottom: 10px; }
+
+    /* ── Meta strip ───────────────────────────────────────────────── */
+    .meta-strip {
+      display: flex; gap: 24px; flex-wrap: wrap;
+      padding: 14px 18px;
+      border-top: 1px solid var(--rule);
+      font-size: 12px; color: var(--ink3);
+    }
+    .meta-item span { color: var(--ink2); font-weight: 500; }
+
+    /* ── Toast ────────────────────────────────────────────────────── */
+    #toast {
+      position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%) translateY(100px);
+      background: var(--ink); color: #fff;
+      padding: 12px 20px; border-radius: 10px;
+      font-size: 14px; white-space: nowrap;
+      transition: transform .3s cubic-bezier(.34,1.56,.64,1);
+      pointer-events: none; z-index: 999;
+    }
+    #toast.show { transform: translateX(-50%) translateY(0); }
+
+    /* ── Download btn ─────────────────────────────────────────────── */
+    .dl-btn {
+      display: none;
+      width: 100%; text-align: center; padding: 10px;
+      background: var(--bg2); border: 1px solid var(--rule);
+      border-radius: 0 0 var(--radius) var(--radius);
+      font-size: 13px; font-weight: 500;
+      color: var(--ink2); cursor: pointer; text-decoration: none;
+      transition: background .15s;
+    }
+    .dl-btn:hover { background: var(--bg3); color: var(--ink); }
+
+    /* ── Footer ───────────────────────────────────────────────────── */
+    footer {
+      border-top: 1px solid var(--rule);
+      padding: 20px 0;
+      font-size: 12px; color: var(--ink3);
+      display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+    }
+
+    /* ── Responsive tweaks ────────────────────────────────────────── */
+    @media (max-width: 480px) {
+      .hero-headline { font-size: 28px; }
+      .hero { padding: 28px 0 20px; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="wrapper">
+
+  <!-- ── Header ─────────────────────────────────────────────────────────── -->
+  <header>
+    <div class="logo">
+      <span class="logo-title">Face ↔ Sketch</span>
+      <span class="logo-subtitle">CycleGAN · Person Face Sketches</span>
+    </div>
+    {% if model_ready %}
+    <div class="status-pill ready">
+      <div class="status-dot"></div>
+      Model loaded &nbsp;·&nbsp; {{ device }}
+    </div>
+    {% else %}
+    <div class="status-pill demo">
+      <div class="status-dot"></div>
+      Demo mode — add weights to ./weights/
+    </div>
+    {% endif %}
+  </header>
+
+  <!-- ── Hero ───────────────────────────────────────────────────────────── -->
+  <section class="hero">
+    <div>
+      <div class="tag">CycleGAN · Unpaired Image Translation</div>
+      <h1 class="hero-headline">
+        Turn faces into<br><em>sketches</em>, and back.
+      </h1>
+    </div>
+    <div>
+      <p class="hero-desc">
+        Upload a real face or a pencil sketch — the model automatically detects which domain your image belongs to and converts it to the other.
+      </p>
+      <p class="hero-desc" style="margin-top:10px;">
+        Powered by a CycleGAN trained on the <strong>Person Face Sketches</strong> dataset.
+      </p>
+    </div>
+  </section>
+
+  <!-- ── Main grid ──────────────────────────────────────────────────────── -->
+  <div class="main-grid">
+
+    <!-- Left: upload + controls -->
+    <div>
+
+      <!-- Upload zone -->
+      <div class="upload-zone" id="dropzone">
+        <input type="file" id="file-input" accept="image/*" />
+        <div class="upload-icon">
+          <svg fill="none" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5">
+            <path d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M12 4v12M8 8l4-4 4 4"/>
+          </svg>
+        </div>
+        <div class="upload-title">Drop image here or click to browse</div>
+        <div class="upload-hint">JPG, PNG, WEBP — max 16 MB</div>
+      </div>
+
+      <div class="input-or">or use camera</div>
+
+      <!-- Camera -->
+      <button class="camera-btn" id="camera-toggle-btn" type="button">
+        <svg fill="none" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5">
+          <path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/>
+          <circle cx="12" cy="13" r="4"/>
+        </svg>
+        Open camera
+      </button>
+
+      <div id="camera-panel">
+        <video id="video-el" autoplay playsinline muted></video>
+        <div class="camera-controls">
+          <button class="convert-btn" id="capture-btn" type="button"
+                  style="flex:1;margin:0;font-size:14px;padding:11px;">
+            📸 Capture
+          </button>
+          <button class="camera-btn" id="close-camera-btn" type="button"
+                  style="width:auto;padding:11px 18px;">
+            ✕
+          </button>
+        </div>
+      </div>
+
+      <!-- Domain override -->
+      <div class="domain-row">
+        <span class="domain-label">Input type:</span>
+        <div class="domain-pills">
+          <button class="domain-pill active-auto" data-domain="auto">Auto-detect</button>
+          <button class="domain-pill" data-domain="face">Real face</button>
+          <button class="domain-pill" data-domain="sketch">Sketch</button>
+        </div>
+      </div>
+
+      <!-- Convert -->
+      <button class="convert-btn" id="convert-btn" type="button" disabled>
+        <div class="spinner" id="spinner"></div>
+        <span id="btn-text">Convert image</span>
+      </button>
+
+    </div><!-- /left col -->
+
+    <!-- Right: panels -->
+    <div style="display:flex;flex-direction:column;gap:16px;">
+
+      <!-- Input preview -->
+      <div class="panel" id="input-panel">
+        <div class="panel-header">
+          <span class="panel-label">Input</span>
+          <span class="panel-badge" id="input-badge">—</span>
+        </div>
+        <div class="panel-body" id="input-preview">
+          <div class="panel-empty">
+            <svg fill="none" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" stroke-width="1">
+              <rect x="3" y="3" width="18" height="18" rx="2"/>
+              <path d="M3 9l4-4 4 4 4-4 4 4"/>
+              <circle cx="8.5" cy="13.5" r="1.5"/>
+            </svg>
+            <div>No image selected</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Output panel -->
+      <div class="panel" id="output-panel">
+        <div class="panel-header">
+          <span class="panel-label">Output</span>
+          <span class="panel-badge badge-result" id="output-badge">—</span>
+        </div>
+        <div class="panel-body" id="output-preview">
+          <div class="panel-empty">
+            <svg fill="none" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" stroke-width="1">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            </svg>
+            <div>Result will appear here</div>
+          </div>
+        </div>
+        <div class="meta-strip" id="meta-strip" style="display:none">
+          <div class="meta-item">Detected: <span id="meta-domain">—</span></div>
+          <div class="meta-item">Method: <span id="meta-method">—</span></div>
+          <div class="meta-item">Time: <span id="meta-time">—</span></div>
+        </div>
+        <a class="dl-btn" id="dl-btn" download="cyclegan_result.png">
+          ↓ Download result
+        </a>
+      </div>
+
+    </div><!-- /right col -->
+  </div><!-- /main-grid -->
+
+  <footer>
+    <span>CycleGAN · Person Face Sketches Dataset</span>
+    <span>Junyanz et al., "Unpaired Image-to-Image Translation using Cycle-Consistent Adversarial Networks", ICCV 2017</span>
+  </footer>
+
+</div><!-- /wrapper -->
+
+<!-- Toast -->
+<div id="toast"></div>
+
+<script>
+/* ── State ────────────────────────────────────────────────────────────────── */
+let selectedDomain = "auto";
+let imageB64 = null;   // base64 of the currently selected image (data URL)
+let stream   = null;   // webcam MediaStream
+
+/* ── Helpers ─────────────────────────────────────────────────────────────── */
+function toast(msg, ms = 3000) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  setTimeout(() => el.classList.remove("show"), ms);
+}
+
+function setBtn(loading) {
+  const btn  = document.getElementById("convert-btn");
+  const spin = document.getElementById("spinner");
+  const txt  = document.getElementById("btn-text");
+  btn.disabled = loading || !imageB64;
+  spin.style.display  = loading ? "block" : "none";
+  txt.textContent = loading ? "Converting…" : "Convert image";
+}
+
+function showInputPreview(src, domain) {
+  const box   = document.getElementById("input-preview");
+  const badge = document.getElementById("input-badge");
+  box.innerHTML = `<img src="${src}" alt="input" />`;
+  if (domain === "face") {
+    badge.textContent = "Real face";
+    badge.className = "panel-badge badge-face";
+  } else if (domain === "sketch") {
+    badge.textContent = "Sketch";
+    badge.className = "panel-badge badge-sketch";
+  } else {
+    badge.textContent = "Unknown";
+    badge.className = "panel-badge";
+  }
+}
+
+/* ── Domain pills ─────────────────────────────────────────────────────────── */
+document.querySelectorAll(".domain-pill").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".domain-pill").forEach(b =>
+      b.className = "domain-pill");
+    selectedDomain = btn.dataset.domain;
+    if (selectedDomain === "face")   btn.classList.add("active-face");
+    if (selectedDomain === "sketch") btn.classList.add("active-sketch");
+    if (selectedDomain === "auto")   btn.classList.add("active-auto");
+    if (imageB64) showInputPreview(imageB64,
+      selectedDomain !== "auto" ? selectedDomain : null);
+  });
+});
+
+/* ── File input / drag-drop ───────────────────────────────────────────────── */
+function loadFile(file) {
+  if (!file || !file.type.startsWith("image/")) {
+    toast("Please select an image file."); return;
+  }
+  const reader = new FileReader();
+  reader.onload = e => {
+    imageB64 = e.target.result;
+    showInputPreview(imageB64, selectedDomain !== "auto" ? selectedDomain : null);
+    setBtn(false);
+  };
+  reader.readAsDataURL(file);
+}
+
+document.getElementById("file-input").addEventListener("change", e =>
+  loadFile(e.target.files[0]));
+
+const dz = document.getElementById("dropzone");
+dz.addEventListener("dragover",  e => { e.preventDefault(); dz.classList.add("dragover"); });
+dz.addEventListener("dragleave", () => dz.classList.remove("dragover"));
+dz.addEventListener("drop", e => {
+  e.preventDefault(); dz.classList.remove("dragover");
+  loadFile(e.dataTransfer.files[0]);
+});
+
+/* ── Camera ───────────────────────────────────────────────────────────────── */
+document.getElementById("camera-toggle-btn").addEventListener("click", async () => {
+  const panel = document.getElementById("camera-panel");
+  const vid   = document.getElementById("video-el");
+  if (panel.classList.contains("active")) return;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: true });
+    vid.srcObject = stream;
+    panel.classList.add("active");
+  } catch {
+    toast("Camera access denied or unavailable.");
+  }
+});
+
+document.getElementById("close-camera-btn").addEventListener("click", () => {
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  document.getElementById("camera-panel").classList.remove("active");
+  document.getElementById("video-el").srcObject = null;
+});
+
+document.getElementById("capture-btn").addEventListener("click", () => {
+  const vid = document.getElementById("video-el");
+  const cvs = document.createElement("canvas");
+  cvs.width  = vid.videoWidth  || 640;
+  cvs.height = vid.videoHeight || 480;
+  cvs.getContext("2d").drawImage(vid, 0, 0);
+  imageB64 = cvs.toDataURL("image/png");
+  showInputPreview(imageB64, selectedDomain !== "auto" ? selectedDomain : null);
+  setBtn(false);
+  // Close camera
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  document.getElementById("camera-panel").classList.remove("active");
+  vid.srcObject = null;
+  toast("📸 Image captured!");
+});
+
+/* ── Convert ──────────────────────────────────────────────────────────────── */
+document.getElementById("convert-btn").addEventListener("click", async () => {
+  if (!imageB64) return;
+  setBtn(true);
+
+  try {
+    const payload = {
+      image_b64: imageB64,
+      domain: selectedDomain,
+    };
+
+    const res = await fetch("/api/convert", {
+      method:  "POST",
+      headers: { "Content-Type": "application/json" },
+      body:    JSON.stringify(payload),
+    });
+
+    const data = await res.json();
+
+    if (!res.ok || data.error) {
+      toast("Error: " + (data.error || "Unknown error"));
+      return;
+    }
+
+    /* Update input badge */
+    showInputPreview("data:image/png;base64," + data.input_b64,
+                     data.source_domain);
+
+    /* Show result */
+    const resultSrc = "data:image/png;base64," + data.result_b64;
+    document.getElementById("output-preview").innerHTML =
+      `<img src="${resultSrc}" alt="result" />`;
+
+    const ob = document.getElementById("output-badge");
+    if (data.target_domain === "face") {
+      ob.textContent = "→ Real face";
+      ob.className = "panel-badge badge-face";
+    } else {
+      ob.textContent = "→ Sketch";
+      ob.className = "panel-badge badge-sketch";
+    }
+
+    /* Meta strip */
+    document.getElementById("meta-domain").textContent = data.source_domain;
+    document.getElementById("meta-method").textContent = data.detection_method;
+    document.getElementById("meta-time").textContent   = data.inference_time_ms + " ms";
+    document.getElementById("meta-strip").style.display = "flex";
+
+    /* Download link */
+    const dlBtn = document.getElementById("dl-btn");
+    dlBtn.href = resultSrc;
+    dlBtn.download = `cyclegan_${data.source_domain}_to_${data.target_domain}.png`;
+    dlBtn.style.display = "block";
+
+    toast(data.model_ready
+      ? `✓ Converted ${data.source_domain} → ${data.target_domain} in ${data.inference_time_ms} ms`
+      : "⚠ Demo mode — add weights for real inference");
+
+  } catch (err) {
+    toast("Network error: " + err.message);
+  } finally {
+    setBtn(false);
+  }
+});
+</script>
+</body>
+</html>
